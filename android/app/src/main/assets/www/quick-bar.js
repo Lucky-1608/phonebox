@@ -421,12 +421,12 @@ export function initQuickBar() {
     if (dy > 20 || (Math.abs(dy) < 12 && dx < 12)) openQuickDrawer();
   });
 
-  // Top-edge swipe down anywhere on panel
+  // Top-area swipe down anywhere below Android's status bar (top 90px)
   let edgeStart = null;
   window.addEventListener('touchstart', (e) => {
     if (!quickCfg.enabled || e.touches.length !== 1 || !drawer.hidden) return;
     const t = e.touches[0];
-    if (t.clientY <= 30) edgeStart = { x: t.clientX, y: t.clientY };
+    if (t.clientY <= 90) edgeStart = { x: t.clientX, y: t.clientY };
     else edgeStart = null;
   }, { passive: true });
   window.addEventListener('touchend', (e) => {

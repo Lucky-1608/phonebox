@@ -9,10 +9,10 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  min-width: 68px;
+  min-width: 92px;
   max-width: min(320px, 64vw);
-  height: 26px;
-  padding: 0 12px;
+  height: 30px;
+  padding: 0 14px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(16, 18, 26, 0.72);

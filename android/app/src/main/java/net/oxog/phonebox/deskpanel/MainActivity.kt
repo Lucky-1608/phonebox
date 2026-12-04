@@ -1411,6 +1411,49 @@ class MainActivity : Activity(), SensorEventListener {
             }
         }
 
+        /** Sends a JSON input frame (text, key, paste) to /api/trackpad over AgentLink with full POST body support. */
+        @JavascriptInterface
+        fun sendInputJson(key: String, json: String) {
+            if (!ok(key) || json.length > 65536) return
+            Thread {
+                try {
+                    link.request("POST", "/api/trackpad", json.toByteArray(Charsets.UTF_8), "application/json", 6000)
+                } catch (_: Exception) {}
+            }.start()
+        }
+
+        /** Submits signature strokes JSON to /api/signature/save or /api/signature/insert and returns the JSON reply. */
+        @JavascriptInterface
+        fun submitSignature(key: String, insert: Boolean, json: String): String {
+            if (!ok(key) || json.length > 131072) return """{"ok":false,"error":"Invalid signature"}"""
+            return try {
+                val path = if (insert) "/api/signature/insert" else "/api/signature/save"
+                val reply = link.request("POST", path, json.toByteArray(Charsets.UTF_8), "application/json", 15000)
+                reply.body.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            } catch (e: Exception) {
+                """{"ok":false,"error":"Could not reach PC"}"""
+            }
+        }
+
+        /** Opens Android's native multi-file picker and uploads selected files to the PC over AgentLink. */
+        @JavascriptInterface
+        fun pickFilesForTransfer(key: String) {
+            if (!ok(key)) return
+            runOnUiThread {
+                try {
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "*/*"
+                        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                    }
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(intent, REQ_PICK_FILES)
+                } catch (_: Exception) {
+                    evalTransferStatus("Could not open file picker")
+                }
+            }
+        }
+
         /**
          * The phone's launcher apps as [{id, name, iconVersion}], or "null" while the first list is being read (the page
          * then gets a "phoneapps" event); icons are at /phoneicons/<id>.png. The list never leaves the phone.
@@ -1423,7 +1466,80 @@ class MainActivity : Activity(), SensorEventListener {
         fun launchApp(key: String, pkg: String): Boolean = ok(key) && livePhoneApps()?.launch(pkg) == true
     }
 
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_PICK_FILES || resultCode != RESULT_OK || data == null) return
+        val uris = mutableListOf<android.net.Uri>()
+        data.clipData?.let { clip ->
+            for (i in 0 until clip.itemCount) clip.getItemAt(i).uri?.let { uris.add(it) }
+        } ?: data.data?.let { uris.add(it) }
+        if (uris.isEmpty()) return
+
+        Thread { uploadPickedFiles(uris) }.start()
+    }
+
+    private fun evalTransferStatus(msg: String) {
+        runOnUiThread {
+            val escaped = org.json.JSONObject.quote(msg)
+            web.evaluateJavascript("window.onFileTransferProgress && window.onFileTransferProgress($escaped)", null)
+        }
+    }
+
+    private fun uploadPickedFiles(uris: List<android.net.Uri>) {
+        try {
+            val batchId = java.util.UUID.randomUUID().toString().replace("-", "").take(24)
+            val entries = mutableListOf<Triple<String, String, android.net.Uri>>()
+            val filesJson = org.json.JSONArray()
+
+            for ((idx, uri) in uris.withIndex()) {
+                var name = "file_${idx + 1}"
+                var size = 0L
+                contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME, android.provider.OpenableColumns.SIZE), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) {
+                        c.getString(0)?.takeIf { it.isNotBlank() }?.let { name = it }
+                        if (!c.isNull(1)) size = c.getLong(1)
+                    }
+                }
+                val fileId = "${batchId.take(16)}%08x".format(idx)
+                entries.add(Triple(fileId, name, uri))
+                filesJson.put(org.json.JSONObject().put("id", fileId).put("name", name).put("size", size))
+            }
+
+            evalTransferStatus("Starting transfer of ${entries.size} file(s)…")
+            val beginBody = org.json.JSONObject().put("id", batchId).put("files", filesJson).toString()
+            val beginReply = link.request("POST", "/api/transfers", beginBody.toByteArray(Charsets.UTF_8), "application/json", 15000)
+            if (beginReply.code !in 200..299) {
+                val err = beginReply.body.bufferedReader().use { it.readText() }
+                evalTransferStatus("Transfer rejected: $err")
+                return
+            }
+
+            for ((idx, item) in entries.withIndex()) {
+                val (fileId, name, uri) = item
+                evalTransferStatus("Uploading $name (${idx + 1}/${entries.size})…")
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: continue
+                val upReply = link.request("PUT", "/api/transfers/$batchId/$fileId/content", bytes, "application/octet-stream", 120000)
+                val upText = upReply.body.bufferedReader().use { it.readText() }
+                if (upReply.code !in 200..299) {
+                    evalTransferStatus("Upload failed for $name: $upText")
+                    return
+                }
+                val upObj = org.json.JSONObject(upText)
+                val doneBody = org.json.JSONObject()
+                    .put("bytes", upObj.optLong("bytes", bytes.size.toLong()))
+                    .put("sha256", upObj.optString("sha256", ""))
+                    .toString()
+                link.request("POST", "/api/transfers/$batchId/$fileId/complete", doneBody.toByteArray(Charsets.UTF_8), "application/json", 15000)
+            }
+            evalTransferStatus("Sent ${entries.size} file(s) to PC Downloads/PhoneBox")
+        } catch (e: Exception) {
+            evalTransferStatus("Transfer failed: ${e.message ?: "error"}")
+        }
+    }
+
     companion object {
+        private const val REQ_PICK_FILES = 9401
         private const val ASSET_HOST = "appassets.androidplatform.net"
         private const val PANEL_ORIGIN = "http://$ASSET_HOST"
         private const val STORAGE_MOVED = "storage-moved-to-http"

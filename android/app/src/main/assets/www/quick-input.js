@@ -25,15 +25,22 @@ let strokes = [];
 let activeStroke = null;
 
 function sendFrame(obj) {
-  if (bridge && typeof bridge.trackpad === 'function' && obj.type !== 'paste' && obj.type !== 'text' && obj.type !== 'key' && obj.type !== 'focus-subscribe') {
-    bridge.trackpad(obj.type, obj.dx || 0, obj.dy || 0, obj.steps ?? obj.delta ?? 0);
+  if (bridge) {
+    if (obj.type === 'text' || obj.type === 'key' || obj.type === 'paste') {
+      if (typeof bridge.sendInputJson === 'function') bridge.sendInputJson(JSON.stringify(obj));
+      return;
+    }
+    if (typeof bridge.trackpad === 'function' && obj.type !== 'focus-subscribe') {
+      bridge.trackpad(obj.type, obj.dx || 0, obj.dy || 0, obj.steps ?? obj.delta ?? 0);
+      return;
+    }
     return;
   }
   if (ws && ws.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify(obj));
     return;
   }
-  // Fallback HTTP POST for browsers / USB when WS isn't open
+  // Fallback HTTP POST for browsers when WS isn't open
   fetch(`${API}/trackpad`, {
     method: 'POST',
     headers: { ...PANEL_HEADERS, 'Content-Type': 'application/json' },
@@ -42,6 +49,7 @@ function sendFrame(obj) {
 }
 
 function connectWs() {
+  if (bridge) return; // Android WebView uses native AgentLink bridge instead of virtual-host WebSocket
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
   try {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -183,15 +191,22 @@ function redrawSignature() {
 
 async function submitSignature(insert) {
   if (!strokes.length) { toast('Draw a signature first'); return; }
+  const payload = JSON.stringify({ color: sigColor, strokes });
   try {
-    const res = await fetch(`${API}/signature/${insert ? 'insert' : 'save'}`, {
-      method: 'POST',
-      headers: { ...PANEL_HEADERS, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ color: sigColor, strokes }),
-    });
-    const data = await res.json();
-    if (!res.ok || !data.ok) {
-      toast(data.error || 'Could not save signature');
+    let data;
+    if (bridge && typeof bridge.submitSignature === 'function') {
+      data = JSON.parse(bridge.submitSignature(!!insert, payload));
+    } else {
+      const res = await fetch(`${API}/signature/${insert ? 'insert' : 'save'}`, {
+        method: 'POST',
+        headers: { ...PANEL_HEADERS, 'Content-Type': 'application/json' },
+        body: payload,
+      });
+      data = await res.json();
+      if (!res.ok) data.ok = false;
+    }
+    if (!data || !data.ok) {
+      toast((data && data.error) || 'Could not save signature');
       return;
     }
     toast(insert
