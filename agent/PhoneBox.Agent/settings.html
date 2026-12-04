@@ -1098,6 +1098,11 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <div class="row" style="margin:14px 0 8px"><b style="min-width:92px" data-i18n="s.approvals.cursor">Cursor</b><button class="btn" id="cursorHookBtn" data-i18n="s.claude.installHook">Install hook</button><span class="hint" id="cursorHookState"></span></div>
         <p class="hint" style="margin:-2px 0 12px" data-i18n="s.cursor.approvalsHint">Cursor's hook runs before every shell command and MCP tool call of its agent, also the ones it would run by itself. While a phone is connected, each one waits for Allow or Deny there; without a phone, or with no answer, Cursor goes on as usual. With "Also watch Cursor in WSL" on, the hook is installed in the running distros too (projects opened over Remote - WSL run their hooks there).</p>
         <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="cursor.phoneApprovals" aria-labelledby="cursorAskOnPhoneLabel"><span></span></label> <span id="cursorAskOnPhoneLabel" data-i18n="s.cursor.askOnPhone">Ask on the phone for Cursor</span></div>
+
+        <div class="row" style="margin:14px 0 8px"><b style="min-width:92px">Antigravity</b><button class="btn" id="antigravityHookBtn" data-i18n="s.claude.installHook">Install hook</button><span class="hint" id="antigravityHookState"></span></div>
+        <p class="hint" style="margin:-2px 0 10px">Installs a <code>PreToolUse</code> hook in <code>~/.gemini/config/hooks.json</code> so Antigravity commands, file writes/edits, and MCP tool calls can be approved or denied from your phone. If no phone is connected or the prompt times out, Antigravity falls back to its normal UI.</p>
+        <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="antigravity.phoneApprovals" aria-labelledby="antigravityAskOnPhoneLabel"><span></span></label> <span id="antigravityAskOnPhoneLabel">Ask on the phone for Antigravity</span></div>
+        <div class="field" style="max-width:440px;margin-bottom:8px"><label>Antigravity tool matcher regex</label><input type="text" data-bind="antigravity.approvalMatcher" placeholder="run_command|write_file|edit_file|call_mcp_tool" spellcheck="false"></div>
         <div class="field" style="max-width:260px;margin-top:12px"><label data-i18n="s.claude.timeout">Seconds to answer before the terminal takes over</label><input type="number" min="10" max="3600" data-bind="claude.timeoutSec" data-type="int"></div>
         <p class="hint" style="margin:4px 0 0" data-i18n="s.claude.timeoutReinstall">Each hook keeps the seconds it was installed with: after changing them, remove the hook and install it again.</p>
 
@@ -5261,10 +5266,11 @@ async function loadInfo() {
     $('restartBtn').hidden = !lan.restartNeeded;
     renderUpdate(await (await fetch('/api/update')).json());
     renderWebhooks(lan);
-    const [claudeHook, codexHook, cursorHook, workbuddyHook, piHook] = await Promise.all([
+    const [claudeHook, codexHook, cursorHook, antigravityHook, workbuddyHook, piHook] = await Promise.all([
       fetch('/api/claude/hook').then((r) => r.json()),
       fetch('/api/codex/hook').then((r) => r.json()),
       fetch('/api/cursor/hook').then((r) => r.json()),
+      fetch('/api/antigravity/hook').then((r) => r.json()),
       fetch('/api/workbuddy/hook').then((r) => r.json()),
       fetch('/api/pi/hook').then((r) => r.json()),
     ]);
@@ -5273,7 +5279,7 @@ async function loadInfo() {
     renderClaudeHookTargets(claudeHook.paths || []);
     // with other accounts, "Installed in" names the files that have it, like Cursor's
     if ((claudeHook.paths || []).length > 1) claudeHook.path = claudeHook.paths.filter((p) => p.installed).map((p) => p.path).join(', ');
-    for (const [name, hk] of [['claude', claudeHook], ['codex', codexHook], ['cursor', cursorHook], ['workbuddy', workbuddyHook], ['pi', piHook]]) {
+    for (const [name, hk] of [['claude', claudeHook], ['codex', codexHook], ['cursor', cursorHook], ['antigravity', antigravityHook], ['workbuddy', workbuddyHook], ['pi', piHook]]) {
       $(`${name}HookState`).textContent = hk.installed ? t('s.claude.installedIn', { path: hk.path }) : t('s.claude.notInstalled');
       const btn = $(`${name}HookBtn`);
       btn.dataset.i18n = hk.installed ? 's.claude.removeHook' : 's.claude.installHook';
@@ -5306,6 +5312,7 @@ function fillDefaults() {
   cfg.klipper ??= { enabled: false, printers: [] };
   cfg.bambu ??= { enabled: false, printers: [] };
   cfg.stocks ??= [];
+  cfg.antigravity = { sessions: false, shareSessionTitles: false, phoneApprovals: false, approvalMatcher: 'run_command|write_file|edit_file|call_mcp_tool', ...cfg.antigravity };
   cfg.workBuddy = { sessions: false, phoneApprovals: false, onlyWhenAway: false, timeoutSec: 90, alwaysAllow: false, alwaysCountdownSec: 10, showProgress: false, shareSessionTitles: false, progressDetail: 'off', showUsage: false, ...cfg.workBuddy };
   // Pi and Gentle Shell ask through the same hook; the switches are what tells the two prompts apart
   cfg.pi = { sessions: false, shareSessionTitles: false, phoneApprovals: false, ...cfg.pi };
@@ -5537,7 +5544,7 @@ $('restartBtn').onclick = async () => {
   };
   setTimeout(wait, 1500);
 };
-for (const name of ['codex', 'claude', 'cursor', 'workbuddy', 'pi']) $(`${name}HookBtn`).onclick = async () => {
+for (const name of ['codex', 'claude', 'cursor', 'antigravity', 'workbuddy', 'pi']) $(`${name}HookBtn`).onclick = async () => {
   // the agent installs with the saved settings (the seconds to answer, Cursor's "Also watch Cursor in WSL"): an
   // unsaved change would be silently left out
   if (JSON.stringify(cfg) !== saved) { toast(t('s.js.saveFirst'), true); return; }
