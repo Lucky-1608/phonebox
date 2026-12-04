@@ -570,6 +570,10 @@ public sealed class AntigravityConfig
     public bool PhoneApprovals { get; set; } = true;
     /// <summary>Tool matcher regex for the Antigravity PreToolUse hook (default: run_command|write_file|edit_file|call_mcp_tool).</summary>
     public string ApprovalMatcher { get; set; } = AntigravityHook.DefaultMatcher;
+    /// <summary>Show Antigravity PreToolUse permission prompts on the phone with Allow / Deny (needs the Antigravity hook in ~/.gemini/config/hooks.json; off by default).</summary>
+    public bool PhoneApprovals { get; set; }
+    /// <summary>Tool matcher regex for the Antigravity PreToolUse hook (default: run_command|write_file|edit_file|call_mcp_tool).</summary>
+    public string ApprovalMatcher { get; set; } = AntigravityHook.DefaultMatcher;
 }
 
 /// <summary>WorkBuddy: permission prompts reuse the Claude Code hook protocol (its own settings file),

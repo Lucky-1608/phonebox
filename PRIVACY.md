@@ -138,6 +138,14 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   are kept; prompts, replies, thinking and tool arguments are never shown, stored or sent. Titles reach the phone only
   while **Show Antigravity chat titles on the phone** is also on; otherwise the widget shows the project name or
   `Antigravity`. Turning the setting off stops the scan.
+- **Antigravity permission prompts** (off by default; **Settings › AI › AI coding agent permission prompts**): when you
+  install the hook and turn on **Ask on the phone for Antigravity**, PhoneBox adds one `phonebox-approvals` `PreToolUse`
+  entry to `~/.gemini/config/hooks.json` (backing up the existing file as `hooks.json.phonebox.bak`). When a matched tool
+  runs, the hook posts its payload to `127.0.0.1` only; the agent extracts only the tool name, command / file path / URL
+  or MCP arguments, and workspace folder for the phone's **Allow** / **Deny** card over the local USB or paired Wi-Fi link.
+  User prompt text (`lastUserInput`) and transcript paths are never shown, stored or sent, and no outbound network
+  connections are made. Without a phone, with the switch off, on timeout or on any error, the hook prints nothing and
+  Antigravity falls back to its own prompt.
 - **Pi sessions** (off by default; **Settings › General › Pi sessions**): while enabled, the agent scans recent
   `*.jsonl` files under `~/.pi/agent/sessions` (or `$PI_CODING_AGENT_DIR/sessions`; a leading `~` there is expanded as
   Pi expands it; about every 30 seconds for discovery) and follows appended records.

@@ -715,6 +715,17 @@ installed in a distro, the settings page does not look into WSL at all. That hoo
 which works when WSL shares the loopback with Windows
 (`networkingMode=mirrored` in `.wslconfig`); otherwise it fails and Cursor goes on as usual.
 
+**Antigravity** uses a `PreToolUse` hook in `~/.gemini/config/hooks.json`. Like Cursor, Antigravity prompts are off by
+default until you turn on **Ask on the phone for Antigravity** and press *Install hook* next to Antigravity in
+**Settings › AI › AI coding agent permission prompts**: PhoneBox merges a single `phonebox-approvals` entry into
+`~/.gemini/config/hooks.json` (preserving your other hooks and writing a `hooks.json.phonebox.bak` backup first), and
+*Remove hook* removes only that entry. By default the matcher covers tools that change files, run commands or reach out
+(`run_command|write_file|edit_file|call_mcp_tool|read_url_content|search_web`), while read-only tools pass straight
+through to Antigravity. While a phone is connected, matched tool calls show the tool name, command / file path / URL and
+workspace folder on the phone with **Allow** and **Deny** (no user prompt or chat text is sent, and no *Always allow*
+button is offered). Without a phone, with the switch off, on timeout, on an unknown payload or on any error, the hook
+prints nothing and fails open to Antigravity's own prompt.
+
 OpenCode needs no hook: prompts are off until you turn them on — press the **Ask on the phone** switch under
 **Settings › General › AI coding agent permission prompts** (or set `"phoneApprovals": true` in the `opencode` section
 of `config.json`). While it is on, when OpenCode's background service (`opencode serve --service`, which the desktop

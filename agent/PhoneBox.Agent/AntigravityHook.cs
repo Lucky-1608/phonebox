@@ -5,32 +5,44 @@ namespace PhoneBox.Agent;
 
 /// <summary>
 /// Antigravity integration: installs a PreToolUse hook ("phonebox-approvals") in ~/.gemini/config/hooks.json
-/// that posts Antigravity tool calls (run_command, write_file, edit_file, call_mcp_tool, etc.) to this agent,
-/// displays Allow / Deny on the paired phone, and returns Antigravity's PreToolUse decision JSON on stdout.
-/// When no phone is connected or the prompt times out, nothing is printed so Antigravity falls back to its own UI.
+/// that posts Antigravity tool calls (run_command, write_file, edit_file, call_mcp_tool, read_url_content, search_web)
+/// to this agent, displays Allow / Deny on the paired phone, and returns Antigravity's PreToolUse decision JSON on stdout.
+/// Fails open on any error, timeout, unknown input shape, missing phone, or disabled switch by printing nothing so
+/// Antigravity falls back to its own permission UI. Never answers "allow" on its own.
 /// </summary>
 public static class AntigravityHook
 {
     public const string Endpoint = "/api/hooks/antigravity/permission";
     public const string HookKey = "phonebox-approvals";
-    public const string DefaultMatcher = "run_command|write_file|edit_file|call_mcp_tool";
+    public const string DefaultMatcher = "run_command|write_file|edit_file|call_mcp_tool|read_url_content|search_web";
 
     private static readonly string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     public static readonly string HooksPath = Path.Combine(Home, ".gemini", "config", "hooks.json");
 
-    /// <summary>Handles one PreToolUse hook call; returns Antigravity decision JSON or null for "no decision".</summary>
+    /// <summary>Handles one PreToolUse hook call; returns Antigravity decision JSON or null for "no decision" (fail open).</summary>
     public static async Task<object?> HandleAsync(JsonElement input, ConfigStore cfg, ApprovalStore approvals,
         SessionMonitor sessions, CancellationToken aborted)
     {
-        if (!cfg.Get().Antigravity.PhoneApprovals || ToPermissionRequest(input) is not { } request) return null;
-        var decision = await ClaudeHook.DecideAsync(request, cfg, approvals, sessions, aborted, "Antigravity", "antigravity:", allowQuestions: false);
-        return Output(decision);
+        try
+        {
+            if (!cfg.Get().Antigravity.PhoneApprovals || ToPermissionRequest(input) is not { } request) return null;
+            var decision = await ClaudeHook.DecideAsync(request, cfg, approvals, sessions, aborted, "Antigravity", "antigravity:", allowQuestions: false);
+            return Output(decision);
+        }
+        catch
+        {
+            return null;
+        }
     }
 
-    /// <summary>Antigravity PreToolUse stdout JSON for a phone decision.</summary>
+    /// <summary>
+    /// Antigravity PreToolUse stdout JSON for a phone decision.
+    /// Only explicit "allow" or "deny" from the phone produces output; anything else returns null (fail open).
+    /// No "Always allow" in this first integration.
+    /// </summary>
     internal static object? Output(string? decision) => decision switch
     {
-        "allow" or "always" => new
+        "allow" => new
         {
             decision = "allow",
             reason = "Allowed from the PhoneBox panel.",
@@ -45,10 +57,15 @@ public static class AntigravityHook
 
     /// <summary>
     /// Translates an Antigravity PreToolUse stdin payload (camelCase) into PhoneBox's PermissionRequest shape.
+    /// Only extracts workspace folder, conversation id, tool name, and command/file path/URL/tool arguments.
+    /// Never reads or forwards user prompt text (lastUserInput) or transcript paths.
+    /// Returns null for any non-PreToolUse or unknown/incomplete payload so the hook fails open.
     /// </summary>
     internal static JsonElement? ToPermissionRequest(JsonElement input)
     {
         if (input.ValueKind != JsonValueKind.Object) return null;
+        if (Str(input, "hookEventName") is { Length: > 0 } ev && !string.Equals(ev, "PreToolUse", StringComparison.Ordinal))
+            return null;
         if (!input.TryGetProperty("toolCall", out var tc) || tc.ValueKind != JsonValueKind.Object) return null;
         var rawName = Str(tc, "name");
         if (string.IsNullOrWhiteSpace(rawName)) return null;
@@ -57,33 +74,47 @@ public static class AntigravityHook
             : input.TryGetProperty("workspacePaths", out var roots) && roots.ValueKind == JsonValueKind.Array
               && roots.EnumerateArray().FirstOrDefault() is { ValueKind: JsonValueKind.String } first ? first.GetString() ?? "" : "";
 
-        var argsObj = tc.TryGetProperty("args", out var a) && a.ValueKind == JsonValueKind.Object
-            ? JsonNode.Parse(a.GetRawText()) as JsonObject ?? []
-            : [];
+        var hasArgs = tc.TryGetProperty("args", out var a) && a.ValueKind == JsonValueKind.Object;
+        var argsObj = hasArgs ? JsonNode.Parse(a.GetRawText()) as JsonObject ?? [] : [];
 
         string toolName;
         JsonObject toolInput;
         switch (rawName)
         {
             case "run_command":
+                var cmd = hasArgs ? Str(a, "CommandLine") ?? Str(a, "command") : null;
+                if (string.IsNullOrWhiteSpace(cmd)) return null;
                 toolName = "Bash";
-                toolInput = new JsonObject
-                {
-                    ["command"] = Str(a, "CommandLine") ?? Str(a, "command") ?? argsObj.ToJsonString(),
-                };
-                if (Str(a, "toolSummary") is { Length: > 0 } sum) toolInput["description"] = sum;
+                toolInput = new JsonObject { ["command"] = cmd };
+                if (hasArgs && Str(a, "toolSummary") is { Length: > 0 } sum) toolInput["description"] = sum;
                 break;
             case "write_file":
+                var writePath = hasArgs ? Str(a, "Path") ?? Str(a, "path") ?? Str(a, "TargetFile") : null;
+                if (string.IsNullOrWhiteSpace(writePath)) return null;
                 toolName = "Write";
-                toolInput = new JsonObject { ["file_path"] = Str(a, "Path") ?? Str(a, "path") ?? "" };
+                toolInput = new JsonObject { ["file_path"] = writePath };
                 break;
             case "edit_file":
+                var editPath = hasArgs ? Str(a, "Path") ?? Str(a, "path") ?? Str(a, "TargetFile") : null;
+                if (string.IsNullOrWhiteSpace(editPath)) return null;
                 toolName = "Edit";
-                toolInput = new JsonObject { ["file_path"] = Str(a, "Path") ?? Str(a, "path") ?? "" };
+                toolInput = new JsonObject { ["file_path"] = editPath };
+                break;
+            case "read_url_content":
+                var url = hasArgs ? Str(a, "Url") ?? Str(a, "url") : null;
+                if (string.IsNullOrWhiteSpace(url)) return null;
+                toolName = "WebFetch";
+                toolInput = new JsonObject { ["url"] = url };
+                break;
+            case "search_web":
+                var query = hasArgs ? Str(a, "query") ?? Str(a, "Query") : null;
+                if (string.IsNullOrWhiteSpace(query)) return null;
+                toolName = "WebSearch";
+                toolInput = new JsonObject { ["query"] = query };
                 break;
             case "call_mcp_tool":
-                var server = Str(a, "ServerName") ?? "mcp";
-                var tool = Str(a, "ToolName") ?? "tool";
+                var server = (hasArgs ? Str(a, "ServerName") : null) ?? "mcp";
+                var tool = (hasArgs ? Str(a, "ToolName") : null) ?? "tool";
                 toolName = $"mcp__{server}__{tool}";
                 toolInput = argsObj;
                 break;
@@ -146,7 +177,7 @@ public static class AntigravityHook
                 var raw = File.ReadAllText(path);
                 root = string.IsNullOrWhiteSpace(raw) ? [] : (JsonNode.Parse(raw) as JsonObject
                     ?? throw new InvalidDataException("hooks.json must contain a JSON object"));
-                try { File.Copy(path, path + ".phonebox.bak", overwrite: true); } catch { }
+                File.Copy(path, path + ".phonebox.bak", overwrite: true);
             }
             else
             {
