@@ -37,6 +37,21 @@ people who proposed or prototyped something are credited in the [changelog](../C
 
 ## Contributions in progress
 
+- **Ollama Cloud on the AI quotas card** ([#1231](https://github.com/ersinkoc/phonebox/issues/1231)): a fifth local
+  provider on the Grok provider's pattern, reading `ollama.com/api/balance` with a key from `OLLAMA_API_KEY` or
+  Settings (never sent to the phone), only while a page shows it. Current plans as one Monthly limit with the dollars
+  left in the subtitle; legacy plans as Session and Weekly.
+- **A tone for each sound** ([#1210](https://github.com/ersinkoc/phonebox/issues/1210)): a choice of four or five
+  built-in tones, generated on the phone, for the finished, permission prompt and notification sounds, each defaulting
+  to what it plays today; no `tone` field in `POST /api/notify` yet.
+- **Lyrics translation through a LibreTranslate server you configure** ([#1206](https://github.com/ersinkoc/phonebox/issues/1206)):
+  the Synced lyrics widget translates the current song on a tap, through a LibreTranslate URL (and optional key) set
+  in the agent's settings. Off while no URL is set; only the lyric lines and the target language are sent, https or
+  a private address only; the key never reaches the phone. Follows #1195, which used Google's keyless web endpoint.
+- **Discord voice channel counts for the server on screen** ([#1163](https://github.com/ersinkoc/phonebox/issues/1163)):
+  while a Discord widget shows a server's channels, the panel names the servers on screen (ids only) and the agent
+  reads who is in their voice channels for 30 s after the last call, at most 10 servers and 20 channels every 10 s,
+  within the request budget of #1168. Counts only for servers that aren't favourites, nothing stored.
 - **Several Claude Code accounts** ([#538](https://github.com/ersinkoc/phonebox/issues/538)): an opt-in list of extra
   Claude Code folders (`claude.extraCredentialDirs`, `{ label, dir }`), each with its own quota card as
   `claude@<label>`, read-only tokens and no fallback to another account. In three pull requests: the setting and the
@@ -189,6 +204,11 @@ people who proposed or prototyped something are credited in the [changelog](../C
 
 Agreed in principle, not being built in-house. Say so on the issue before starting.
 
+- **Tap the finished toast to bring the session's window forward** ([#1164](https://github.com/ersinkoc/phonebox/issues/1164)):
+  tapping "Session finished" brings the window that holds that session to the front on the computer: the VS Code
+  window for an extension session, the terminal for a CLI session, falling back to the editor or terminal app when
+  the exact window cannot be found. Needs a window lookup per OS (Windows, macOS, Linux); the panel sends only the
+  session id, and the agent picks the window. (How long the toast stays shipped separately.)
 - **Open a YouTube video on the phone** ([#1130](https://github.com/ersinkoc/phonebox/issues/1130)): a bridge call
   `openYouTubeVideo(key, videoId)` in the Android app on the pattern of #825: an 11-character id checked against a
   fixed pattern, the address built by the app, `ACTION_VIEW` only on a tap; plain text in desktop panels, the
@@ -202,9 +222,6 @@ Agreed in principle, not being built in-house. Say so on the issue before starti
   past the sign-in's own end (`loginExpiresAt`), the card says to sign in to Claude Code again instead of waiting
   for Claude Code to run, and a tap on the card reads the usage again without waiting for the next poll. PhoneBox
   still never renews the token, nor asks Claude Code to.
-- **Page dots on the left or right** ([#1116](https://github.com/ersinkoc/phonebox/issues/1116)): next to the
-  existing top option (`display.controlsTop`), a left or right edge for the page dots and the Allow / Deny buttons,
-  stacked vertically, for a phone on a stand whose bottom edge is hard to reach.
 - **Media remote follow-ups** ([#1086](https://github.com/ersinkoc/phonebox/issues/1086)): after the source picker
   (#1043), each judged on its own: application icons resolved once in the background and sent by reference, artwork
   of the chosen session (opt-in where Windows thumbnail providers go online), a position display and seeking with
