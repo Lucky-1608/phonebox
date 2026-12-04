@@ -1015,7 +1015,7 @@ class MainActivity : Activity(), SensorEventListener {
         /** The phone's-music calls do nothing while its switch is off, keyed or not. */
         private fun phoneMediaOn() = BridgePrefs.phoneMediaEnabled(applicationContext)
 
-        private val validTrackpadTypes = setOf("move", "click", "rightClick", "mousedown", "mouseup", "scroll", "hscroll") +
+        private val validTrackpadTypes = setOf("move", "click", "rightClick", "rightclick", "mousedown", "mouseup", "scroll", "hscroll", "zoom", "ping", "release") +
             // multi-finger gestures: three or four fingers swiping, four or five spreading or pinching (the agent follows the Mac's settings)
             listOf("swipe3up", "swipe3down", "swipe3left", "swipe3right", "swipe4up", "swipe4down", "swipe4left", "swipe4right", "spread", "pinch")
 
@@ -1321,6 +1321,72 @@ class MainActivity : Activity(), SensorEventListener {
 
         @JavascriptInterface
         fun cancelListening(key: String, id: Int) { if (ok(key) && id > 0) dictation.cancel(id) }
+
+        /** Performance Mode Auto detection: true on low-RAM devices or <= 2 GiB total usable RAM. */
+        @JavascriptInterface
+        fun isLowRam(key: String): Boolean {
+            if (!ok(key)) return false
+            val am = getSystemService(ACTIVITY_SERVICE) as? android.app.ActivityManager ?: return false
+            if (am.isLowRamDevice) return true
+            val info = android.app.ActivityManager.MemoryInfo()
+            am.getMemoryInfo(info)
+            return info.totalMem > 0 && info.totalMem <= 2L * 1024L * 1024L * 1024L
+        }
+
+        /** Sends a UDP broadcast probe on port 8767 to discover PhoneBox PCs on the local network. */
+        @JavascriptInterface
+        fun discoverPcs(key: String) {
+            if (!ok(key)) return
+            Thread {
+                try {
+                    java.net.DatagramSocket().use { sock ->
+                        sock.broadcast = true
+                        sock.soTimeout = 1500
+                        val msg = "PHONEBOX_DISCOVER".toByteArray(Charsets.UTF_8)
+                        sock.send(java.net.DatagramPacket(msg, msg.size, java.net.InetAddress.getByName("255.255.255.255"), 8767))
+                        val buf = ByteArray(1024)
+                        val found = mutableListOf<String>()
+                        val deadline = System.currentTimeMillis() + 1500
+                        while (System.currentTimeMillis() < deadline) {
+                            try {
+                                val pkt = java.net.DatagramPacket(buf, buf.size)
+                                sock.receive(pkt)
+                                found.add(String(pkt.data, 0, pkt.length, Charsets.UTF_8))
+                            } catch (_: java.net.SocketTimeoutException) { break }
+                        }
+                        if (found.isNotEmpty()) {
+                            runOnUiThread {
+                                val js = "window.onDiscoveredPcs && window.onDiscoveredPcs(${org.json.JSONArray(found).toString()})"
+                                web.evaluateJavascript(js, null)
+                            }
+                        }
+                    }
+                } catch (_: Exception) {}
+            }.start()
+        }
+
+        /** Opens Android's soft keyboard for Remote Keyboard typing. */
+        @JavascriptInterface
+        fun showRemoteKeyboard(key: String, password: Boolean) {
+            if (!ok(key)) return
+            runOnUiThread {
+                web.evaluateJavascript(
+                    "(function(){var b=document.getElementById('qiKbdBar'),i=document.getElementById('qiKbdInput');if(b&&i){b.hidden=false;i.type=${if (password) "'password'" else "'text'"};i.focus();}})()",
+                    null
+                )
+                val imm = getSystemService(INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+                imm?.showSoftInput(web, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+            }
+        }
+
+        @JavascriptInterface
+        fun hideRemoteKeyboard(key: String) {
+            if (!ok(key)) return
+            runOnUiThread {
+                val imm = getSystemService(INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+                imm?.hideSoftInputFromWindow(web.windowToken, 0)
+            }
+        }
     }
 
     companion object {

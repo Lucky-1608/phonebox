@@ -186,6 +186,9 @@ public sealed class AppConsole(ConfigStore config, ILogger<AppConsole> log)
         if (pid == 0) return null;
         try
         {
+            var resolved = AppCatalog.ResolveForegroundAppName(hwnd);
+            if (!string.IsNullOrEmpty(resolved))
+                return new FocusedApp(resolved, Elevated(pid), hwnd);
             using var p = Process.GetProcessById((int)pid);
             return new FocusedApp(p.ProcessName, Elevated(pid), hwnd);
         }

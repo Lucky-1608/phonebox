@@ -89,6 +89,8 @@ public sealed class AgentConfig
     public BambuConfig Bambu { get; set; } = new();
     /// <summary>The phone's microphone, played into a virtual audio cable (Windows; off by default).</summary>
     public PhoneMicConfig PhoneMic { get; set; } = new();
+    /// <summary>Swipe-down Quick Controls sliding bar and companion features (Touch & Sign, Capture, PC Apps, Files).</summary>
+    public QuickBarConfig QuickBar { get; set; } = new();
 
     /// <summary>The pages a phone shows: its own selection (Settings › Phones), or all of them.</summary>
     public IEnumerable<PageConfig> PagesFor(string? deviceId)
@@ -167,6 +169,18 @@ public sealed class AgentConfig
         // shows lists with its control option on. The topics, payloads, QoS and retain flags stay on this computer
         mqttActions = MqttActions.ForPhone(Mqtt, PagesFor(deviceId).Where(p => p.Enabled).SelectMany(p => p.Widgets ?? [])
             .SelectMany(w => new[] { w }.Concat(StackWidgets.Children(w).Where(c => c.Enabled).Select(c => new WidgetConfig { Type = c.Type, Options = c.Options })))),
+        // Quick Controls sliding bar toggles (folder paths stay on this computer)
+        quickBar = new
+        {
+            QuickBar.Enabled,
+            QuickBar.AllowInput,
+            QuickBar.AllowCapture,
+            QuickBar.AllowApps,
+            QuickBar.AllowFiles,
+            QuickBar.AllowClipboardHistory,
+            QuickBar.PerformanceMode,
+            allowPower = Controls.AllowPower,
+        },
     };
 
 
@@ -485,9 +499,8 @@ public sealed class CursorConfig
     /// Remote - WSL). A stopped distro is never started for it (off by default).</summary>
     public bool WatchWsl { get; set; }
     /// <summary>Show the commands and MCP tool calls the Cursor agent is about to run on the phone, with Allow / Deny
-    /// (needs the Cursor hook, see Settings › General). Cursor's hook runs before every command, also the ones it would
-    /// run by itself, and waits for the phone while one is connected, so this stays off until you turn it on.</summary>
-    public bool PhoneApprovals { get; set; }
+    /// (needs the Cursor hook, see Settings › General).</summary>
+    public bool PhoneApprovals { get; set; } = true;
 }
 
 public sealed class BatteriesConfig
@@ -532,6 +545,10 @@ public sealed class AntigravityConfig
     public bool Sessions { get; set; }
     /// <summary>Show each Antigravity chat's title from its local annotation file on the phone (off by default).</summary>
     public bool ShareSessionTitles { get; set; }
+    /// <summary>Show Antigravity PreToolUse permission prompts on the phone with Allow / Deny (needs the Antigravity hook in ~/.gemini/config/hooks.json).</summary>
+    public bool PhoneApprovals { get; set; } = true;
+    /// <summary>Tool matcher regex for the Antigravity PreToolUse hook (default: run_command|write_file|edit_file|call_mcp_tool).</summary>
+    public string ApprovalMatcher { get; set; } = AntigravityHook.DefaultMatcher;
 }
 
 /// <summary>WorkBuddy: permission prompts reuse the Claude Code hook protocol (its own settings file),

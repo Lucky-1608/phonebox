@@ -199,6 +199,7 @@ public static class KeySender
     };
 
     [DllImport("user32.dll")] private static extern uint MapVirtualKeyW(uint code, uint mapType);
+    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vKey);
     [DllImport("user32.dll", SetLastError = true)] private static extern uint SendInput(uint count, INPUT[] inputs, int size);
     [StructLayout(LayoutKind.Sequential)] private struct INPUT { public uint type; public InputUnion u; }
     [StructLayout(LayoutKind.Explicit)] private struct InputUnion { [FieldOffset(0)] public MOUSEINPUT mi; [FieldOffset(0)] public KEYBDINPUT ki; }
@@ -270,6 +271,43 @@ public static class KeySender
         INPUT[] inputs = [MouseInput(0, 0, 0, MOUSEEVENTF_LEFTUP)];
         SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
     }
+    /// <summary>Pinch-to-zoom on Windows: atomic LCtrl down + wheel(steps*120) + LCtrl up.</summary>
+    public static void MouseZoom(int steps)
+    {
+        steps = Math.Clamp(steps, -8, 8);
+        if (steps == 0) return;
+        if (TestMouseSink is not null) { TestMouseSink(new MouseCall("zoom", 0, 0, steps)); return; }
+        var ctrlAlreadyDown = (GetAsyncKeyState(0x11 /* VK_CONTROL */) & 0x8000) != 0;
+        var inputs = new List<INPUT>(3);
+        if (!ctrlAlreadyDown) inputs.Add(Key(0xA2 /* VK_LCONTROL */, false));
+        inputs.Add(MouseInput(0, 0, (uint)(steps * 120), MOUSEEVENTF_WHEEL));
+        if (!ctrlAlreadyDown) inputs.Add(Key(0xA2 /* VK_LCONTROL */, true));
+        SendInput((uint)inputs.Count, inputs.ToArray(), Marshal.SizeOf<INPUT>());
+    }
+
+    public static bool PressNavigationKey(string key) => key.ToLowerInvariant() switch
+    {
+        "esc" or "escape" => SendCombo(["esc"]),
+        "tab" => SendCombo(["tab"]),
+        "backspace" => SendCombo(["backspace"]),
+        "enter" or "return" => SendCombo(["enter"]),
+        "delete" or "del" => SendCombo(["delete"]),
+        "home" => SendCombo(["home"]),
+        "end" => SendCombo(["end"]),
+        "up" => SendCombo(["up"]),
+        "down" => SendCombo(["down"]),
+        "left" => SendCombo(["left"]),
+        "right" => SendCombo(["right"]),
+        _ => false,
+    };
+
+    public static bool PasteText(string text)
+    {
+        if (string.IsNullOrEmpty(text) || text.Length > 32_768) return false;
+        Clipboard.SetText(text);
+        return SendCombo(["ctrl", "v"]);
+    }
+
     /// <summary>The Trackpad widget's multi-finger gestures are a macOS feature; elsewhere they are ignored.</summary>
     public static bool MouseGesture(string type, Action<Exception>? onFailure = null)
     {
@@ -635,6 +673,36 @@ public static class KeySender
         if (OperatingSystem.IsMacOS()) { MacMouse.Up(); return; }
         UnixAction("mouseup", "1");
     }
+    public static void MouseZoom(int steps)
+    {
+        steps = Math.Clamp(steps, -8, 8);
+        if (steps == 0) return;
+        if (TestMouseSink is not null) { TestMouseSink(new MouseCall("zoom", 0, 0, steps)); return; }
+    }
+
+    public static bool PressNavigationKey(string key) => key.ToLowerInvariant() switch
+    {
+        "esc" or "escape" => SendCombo(["esc"]),
+        "tab" => SendCombo(["tab"]),
+        "backspace" => SendCombo(["backspace"]),
+        "enter" or "return" => SendCombo(["enter"]),
+        "delete" or "del" => SendCombo(["delete"]),
+        "home" => SendCombo(["home"]),
+        "end" => SendCombo(["end"]),
+        "up" => SendCombo(["up"]),
+        "down" => SendCombo(["down"]),
+        "left" => SendCombo(["left"]),
+        "right" => SendCombo(["right"]),
+        _ => false,
+    };
+
+    public static bool PasteText(string text)
+    {
+        if (string.IsNullOrEmpty(text) || text.Length > 32_768) return false;
+        Clipboard.SetText(text);
+        return SendCombo([OperatingSystem.IsMacOS() ? "cmd" : "ctrl", "v"]);
+    }
+
     /// <summary>
     /// A three- or four-finger swipe, or a spread or pinch, from the Trackpad widget. Only macOS has these gestures,
     /// and what they do follows the Mac's own Trackpad settings (see Unix/MacGestures.cs). The action starts in the

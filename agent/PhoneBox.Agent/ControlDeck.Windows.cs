@@ -1,5 +1,6 @@
 #if WINDOWS
 using System.Diagnostics;
+using System.Management;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -28,9 +29,14 @@ internal sealed partial class WindowsDeckNative
             _monitors = Screen.AllScreens.Select(s =>
             {
                 var mode = Mode(s.DeviceName);
-                // DDC/CI: asked only while a Display brightness widget is on an enabled page (#902)
-                var level = !brightness ? null : Physical(s, h => GetMonitorBrightness(h, out var min, out var current, out var max) && max > min
-                    ? (int?)Math.Round((current - min) * 100d / (max - min)) : null);
+                // DDC/CI first (external monitors), then WMI fallback (laptop internal displays)
+                int? level = null;
+                if (brightness)
+                {
+                    level = Physical(s, h => GetMonitorBrightness(h, out var min, out var current, out var max) && max > min
+                        ? (int?)Math.Round((current - min) * 100d / (max - min)) : null);
+                    if (level is null && s.Primary) level = WmiBrightnessGet();
+                }
                 return new DeckMonitor(s.DeviceName, s.DeviceName + (s.Primary ? " (primary)" : ""), level,
                     (int)mode.Width, (int)mode.Height, (int)mode.Frequency);
             }).ToArray();
@@ -40,12 +46,40 @@ internal sealed partial class WindowsDeckNative
     public bool Brightness(string id, int value)
     {
         if (value is < 0 or > 100) return false;
-        var screen = Screen.AllScreens.FirstOrDefault(s => s.DeviceName == id);
+        var screen = Screen.AllScreens.FirstOrDefault(s => s.DeviceName == id) ?? Screen.PrimaryScreen;
         if (screen is null) return false;
         var ok = Physical(screen, h => GetMonitorBrightness(h, out var min, out _, out var max)
             && SetMonitorBrightness(h, min + (uint)Math.Round((max - min) * value / 100d)) ? (int?)1 : null) is 1;
+        if (!ok && screen.Primary) ok = WmiBrightnessSet(value);
         lock (_hardwareGate) _monitorAt = 0;
         return ok;
+    }
+
+    private static int? WmiBrightnessGet()
+    {
+        try
+        {
+            using var searcher = new ManagementObjectSearcher(@"root\WMI", "SELECT CurrentBrightness FROM WmiMonitorBrightness");
+            foreach (ManagementObject obj in searcher.Get())
+                return Convert.ToInt32(obj["CurrentBrightness"]);
+        }
+        catch { }
+        return null;
+    }
+
+    private static bool WmiBrightnessSet(int value)
+    {
+        try
+        {
+            using var searcher = new ManagementObjectSearcher(@"root\WMI", "SELECT * FROM WmiMonitorBrightnessMethods");
+            foreach (ManagementObject obj in searcher.Get())
+            {
+                obj.InvokeMethod("WmiSetBrightness", [(uint)1, (byte)Math.Clamp(value, 0, 100)]);
+                return true;
+            }
+        }
+        catch { }
+        return false;
     }
     private static int? Physical(Screen screen, Func<nint, int?> use)
     {

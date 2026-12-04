@@ -7,10 +7,206 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="controls.css">
 <link rel="stylesheet" href="appearance.css">
+<link rel="stylesheet" href="quick-bar.css">
 </head>
 <body>
 <!-- Pages and widgets are built by main.js and widgets/*.js from the layout designed in the agent's settings page. -->
 <div id="pager"></div>
+
+<!-- Top-center Quick Controls Sliding Bar Pill & Floating Recording Timer -->
+<button type="button" id="qcPill" aria-label="Quick Controls">
+  <span class="qc-grip" aria-hidden="true"></span>
+  <span class="qc-pill-media"><span class="qc-pill-dot"></span><span class="qc-pill-title" id="qcPillTitle"></span></span>
+</button>
+<button type="button" id="recPill" hidden aria-label="Stop screen recording">
+  <span class="rec-dot"></span><span id="recPillTime">00:00</span><span>Stop</span>
+</button>
+
+<!-- Swipe-Down Quick Controls Sliding Curtain -->
+<div id="qcDrawer" hidden>
+  <div class="qc-panel">
+    <div class="qc-discs">
+      <button type="button" class="qc-disc" id="qcDiscInput">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 14h18M12 14v6"/></svg>
+        <span>Touch &amp; Sign</span>
+      </button>
+      <button type="button" class="qc-disc" id="qcDiscCapture">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        <span>Capture</span>
+      </button>
+      <button type="button" class="qc-disc" id="qcDiscApps">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        <span>PC Apps</span>
+      </button>
+      <button type="button" class="qc-disc" id="qcDiscPower">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+        <span>Power</span>
+      </button>
+      <button type="button" class="qc-disc" id="qcDiscFiles">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <span>Files</span>
+      </button>
+    </div>
+
+    <div class="qc-mid">
+      <div class="qc-sliders">
+        <div class="qc-slider-row">
+          <label for="qcBrightSlider" title="Display Brightness">☀</label>
+          <input type="range" id="qcBrightSlider" min="0" max="100" value="75">
+          <span class="qc-slider-val" id="qcBrightVal">--%</span>
+          <span class="qc-hdr-badge" id="qcHdrBadge" hidden>HDR</span>
+        </div>
+        <div class="qc-slider-row">
+          <label for="qcVolSlider" title="Volume">🔊</label>
+          <input type="range" id="qcVolSlider" min="0" max="100" value="50">
+          <span class="qc-slider-val" id="qcVolVal">--%</span>
+          <button type="button" class="qc-icon-btn" id="qcMuteBtn" title="Mute">🔇</button>
+        </div>
+      </div>
+
+      <div class="qc-media">
+        <div class="qc-media-top">
+          <img class="qc-media-art" id="qcMediaArt" alt="" hidden>
+          <div class="qc-media-meta">
+            <b id="qcMediaTitle">Nothing playing</b>
+            <small id="qcMediaArtist">Media controls</small>
+          </div>
+        </div>
+        <div class="qc-media-btns">
+          <button type="button" class="qc-icon-btn" id="qcMediaPrev" aria-label="Previous">⏮</button>
+          <button type="button" class="qc-icon-btn" id="qcMediaPlay" aria-label="Play/Pause">▶</button>
+          <button type="button" class="qc-icon-btn" id="qcMediaNext" aria-label="Next">⏭</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="qc-foot">
+      <div class="qc-pc-list" id="qcPcList"></div>
+      <button type="button" class="qc-chip" id="qcScanPcs">Scan PCs</button>
+      <button type="button" class="qc-chip" id="qcAllPages">All Pages</button>
+    </div>
+
+    <button type="button" class="qc-close-handle" id="qcCloseHandle" aria-label="Close Quick Controls"><span></span></button>
+  </div>
+</div>
+
+<!-- Full-Screen Touch & Sign Sheet -->
+<div id="quickInput" hidden>
+  <div class="qi-surface" id="qiSurface">
+    <div class="qi-glow" id="qiGlow"></div>
+    <div class="qi-hint">1 finger: move / tap click · 2 fingers: scroll / right-click / pinch zoom</div>
+    <div id="qiClipPanel" hidden>
+      <div class="qc-sheet-head"><h3>PC Clipboard History</h3><button type="button" class="qi-btn" id="qiClipClose">Close</button></div>
+      <div class="qi-clip-list" id="qiClipList"></div>
+      <div class="qi-clip-edit" id="qiClipEdit" hidden>
+        <textarea id="qiClipText" maxlength="32768"></textarea>
+        <button type="button" class="qi-btn primary" id="qiClipPaste">Paste to PC</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="qi-sig-wrap" id="qiSigWrap" hidden>
+    <canvas id="qiSigCanvas" width="1600" height="600"></canvas>
+    <div style="font-size:11.5px;opacity:.65">Draw with finger or stylus · Saves transparent 1600×600 PNG to Pictures/PhoneBox/Signatures</div>
+  </div>
+
+  <div class="qi-keys-bank" id="qiKeysBank" hidden>
+    <button type="button" class="qi-btn" data-key="esc">Esc</button>
+    <button type="button" class="qi-btn" data-key="tab">Tab</button>
+    <button type="button" class="qi-btn" data-key="backspace">⌫</button>
+    <button type="button" class="qi-btn" data-key="delete">Del</button>
+    <button type="button" class="qi-btn" data-key="home">Home</button>
+    <button type="button" class="qi-btn" data-key="end">End</button>
+    <button type="button" class="qi-btn" data-key="left">←</button>
+    <button type="button" class="qi-btn" data-key="up">↑</button>
+    <button type="button" class="qi-btn" data-key="down">↓</button>
+    <button type="button" class="qi-btn" data-key="right">→</button>
+    <button type="button" class="qi-btn" data-key="enter">Enter</button>
+  </div>
+
+  <div class="qi-kbd-bar" id="qiKbdBar" hidden>
+    <input type="text" id="qiKbdInput" placeholder="Type text to PC…" autocomplete="off">
+    <button type="button" class="qi-btn primary" id="qiKbdSend">Send</button>
+  </div>
+
+  <div class="qi-bar">
+    <button type="button" class="qi-btn" id="qiBack">← Back</button>
+    <button type="button" class="qi-btn active" id="qiModeTouch">Touchpad</button>
+    <button type="button" class="qi-btn" id="qiModeSig">Signature</button>
+    <span class="qi-spacer"></span>
+    <span id="qiTouchControls" style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap">
+      <button type="button" class="qi-btn" id="qiLeftClick">Left</button>
+      <button type="button" class="qi-btn" id="qiDrag">Drag</button>
+      <button type="button" class="qi-btn" id="qiRightClick">Right</button>
+      <button type="button" class="qi-btn" id="qiKbdToggle">⌨</button>
+      <button type="button" class="qi-btn" id="qiKeysToggle">Keys</button>
+      <button type="button" class="qi-btn" id="qiClipToggle">Clipboard</button>
+      <label style="font-size:11px;opacity:.75;display:inline-flex;align-items:center;gap:4px">Speed <input type="range" id="qiSpeed" min="0.5" max="3" step="0.1" value="1.4" style="width:68px"></label>
+    </span>
+    <span id="qiSigControls" hidden style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap">
+      <button type="button" class="qi-btn active" id="qiSigBlack">Black</button>
+      <button type="button" class="qi-btn" id="qiSigBlue">Blue</button>
+      <button type="button" class="qi-btn" id="qiSigUndo">Undo</button>
+      <button type="button" class="qi-btn" id="qiSigClear">Clear</button>
+      <button type="button" class="qi-btn" id="qiSigSave">Save to PC</button>
+      <button type="button" class="qi-btn primary" id="qiSigInsert">Insert into PC</button>
+    </span>
+  </div>
+</div>
+
+<!-- Capture Sheet -->
+<div class="qc-sheet" id="quickCapture" hidden>
+  <div class="qc-sheet-card">
+    <div class="qc-sheet-head"><h3>Screen Capture &amp; Recording</h3><button type="button" class="qi-btn" id="qcCaptureClose">Close</button></div>
+    <div class="qc-sheet-body">
+      <div class="qc-action-grid">
+        <button type="button" class="qc-big-btn" id="qcShotBtn"><b>Take Screenshot</b><small>Full-res PNG → Pictures/PhoneBox</small></button>
+        <button type="button" class="qc-big-btn" id="qcRecordBtn"><b>Start Recording</b><small>Silent H.264 MP4 (≤1080p, 15fps)</small></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- PC Apps Analyzer & Launcher Sheet -->
+<div class="qc-sheet" id="quickApps" hidden>
+  <div class="qc-sheet-card">
+    <div class="qc-sheet-head"><h3>PC Apps</h3><button type="button" class="qi-btn" id="qcAppsRefresh">Refresh</button><button type="button" class="qi-btn" id="qcAppsClose">Close</button></div>
+    <div class="qc-sheet-body">
+      <div class="qc-apps-bar">
+        <input type="search" class="qc-apps-search" id="qcAppsSearch" placeholder="Search installed &amp; running PC apps… (tap: open/focus · hold running: close)">
+      </div>
+      <div class="qc-apps-grid" id="qcAppsGrid"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Power Sheet -->
+<div class="qc-sheet" id="quickPower" hidden>
+  <div class="qc-sheet-card">
+    <div class="qc-sheet-head"><h3>PC Power Controls</h3><button type="button" class="qi-btn" id="qcPowerClose">Close</button></div>
+    <div class="qc-sheet-body">
+      <div class="qc-action-grid">
+        <button type="button" class="qc-big-btn" id="qcPwrLock"><b>Lock PC</b><small>Tap immediately</small></button>
+        <button type="button" class="qc-big-btn" id="qcPwrDisplay"><b>Display Off</b><small>Turn off monitor</small></button>
+        <button type="button" class="qc-big-btn danger" id="qcPwrSleep"><b>Sleep</b><small>Hold 1.5s to confirm</small></button>
+        <button type="button" class="qc-big-btn danger" id="qcPwrRestart"><b>Restart</b><small>Hold 1.5s to confirm</small></button>
+        <button type="button" class="qc-big-btn danger" id="qcPwrShutdown" style="grid-column:span 2"><b>Shut Down</b><small>Hold 1.5s to confirm</small></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Files Transfer Sheet -->
+<div class="qc-sheet" id="quickFiles" hidden>
+  <div class="qc-sheet-card">
+    <div class="qc-sheet-head"><h3>Send Files to PC</h3><button type="button" class="qi-btn" id="qcFilesClose">Close</button></div>
+    <div class="qc-sheet-body">
+      <button type="button" class="qc-big-btn" id="qcFilesPick"><b>Choose Files from Phone</b><small>Saves collision-safely to Downloads/PhoneBox (up to 8 GB/file)</small></button>
+      <input type="file" id="qcFilesInput" multiple hidden>
+      <div id="qcFilesStatus" style="font-size:12.5px;opacity:.8">Ready to transfer files over your encrypted link.</div>
+    </div>
+  </div>
+</div>
 
 <nav id="dots"></nav>
 <div id="ptitle"></div>

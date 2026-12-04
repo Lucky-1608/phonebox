@@ -862,6 +862,27 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <div class="row"><button class="btn sm" id="obsTest" data-i18n="s.test">Test</button><span class="hint" id="obsState"></span></div>
       </div>
 
+      <div class="card" data-status="quickBar.enabled" data-area="device" id="quickBarCard">
+        <h3>Quick Controls sliding bar &amp; companion</h3>
+        <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="quickBar.enabled"><span></span></label> <span>Show swipe-down Quick Controls sliding bar on the phone</span></div>
+        <div class="row" style="margin-bottom:6px"><label class="switch"><input type="checkbox" data-bind="quickBar.allowInput"><span></span></label> <span>Allow Touch &amp; Sign (touchpad, pinch zoom, UIA remote keyboard, signature pad)</span></div>
+        <div class="row" style="margin-bottom:6px"><label class="switch"><input type="checkbox" data-bind="quickBar.allowCapture"><span></span></label> <span>Allow Screen Capture &amp; MP4 Screen Recording</span></div>
+        <div class="row" style="margin-bottom:6px"><label class="switch"><input type="checkbox" data-bind="quickBar.allowApps"><span></span></label> <span>Allow PC Apps analyzer (launch, focus, polite close with 256px icons)</span></div>
+        <div class="row" style="margin-bottom:6px"><label class="switch"><input type="checkbox" data-bind="quickBar.allowClipboardHistory"><span></span></label> <span>Allow reading Windows Clipboard History on demand</span></div>
+        <div class="row" style="margin-bottom:10px"><label class="switch"><input type="checkbox" data-bind="quickBar.allowFiles"><span></span></label> <span>Allow Phone-to-PC File Transfers</span></div>
+        <div class="row" style="margin-bottom:8px">
+          <label style="min-width:160px">Performance mode</label>
+          <select data-bind="quickBar.performanceMode">
+            <option value="auto">Auto (disable blur on ≤2 GB RAM phones)</option>
+            <option value="on">On (lightweight UI)</option>
+            <option value="off">Off (full glass effects)</option>
+          </select>
+        </div>
+        <div class="row" style="margin-bottom:6px"><label style="min-width:160px">Capture folder</label><input type="text" data-bind="quickBar.captureFolder" placeholder="Default: Pictures\PhoneBox &amp; Videos\PhoneBox" style="flex:1"></div>
+        <div class="row"><label style="min-width:160px">File receive folder</label><input type="text" data-bind="quickBar.transferFolder" placeholder="Default: Downloads\PhoneBox" style="flex:1"></div>
+        <p class="hint" style="margin:8px 0 0">Power controls in the Quick Bar reuse Control Deck's "Allow sleep, restart and shutdown" opt-in.</p>
+      </div>
+
       <div class="card" data-status="phoneMic.enabled" data-area="device" id="phoneMicCard">
         <h3 data-i18n="s.phoneMic.title">Phone mic</h3>
         <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="phoneMic.enabled" aria-labelledby="phoneMicEnabledLabel"><span></span></label> <span id="phoneMicEnabledLabel" data-i18n="s.phoneMic.enable">Use the phone's microphone as a computer microphone</span></div>
@@ -1092,6 +1113,11 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <div class="row" style="margin:14px 0 8px"><b style="min-width:92px" data-i18n="s.approvals.cursor">Cursor</b><button class="btn" id="cursorHookBtn" data-i18n="s.claude.installHook">Install hook</button><span class="hint" id="cursorHookState"></span></div>
         <p class="hint" style="margin:-2px 0 12px" data-i18n="s.cursor.approvalsHint">Cursor's hook runs before every shell command and MCP tool call of its agent, also the ones it would run by itself. While a phone is connected, each one waits for Allow or Deny there; without a phone, or with no answer, Cursor goes on as usual. With "Also watch Cursor in WSL" on, the hook is installed in the running distros too (projects opened over Remote - WSL run their hooks there).</p>
         <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="cursor.phoneApprovals" aria-labelledby="cursorAskOnPhoneLabel"><span></span></label> <span id="cursorAskOnPhoneLabel" data-i18n="s.cursor.askOnPhone">Ask on the phone for Cursor</span></div>
+
+        <div class="row" style="margin:14px 0 8px"><b style="min-width:92px">Antigravity</b><button class="btn" id="antigravityHookBtn" data-i18n="s.claude.installHook">Install hook</button><span class="hint" id="antigravityHookState"></span></div>
+        <p class="hint" style="margin:-2px 0 10px">Installs a <code>PreToolUse</code> hook in <code>~/.gemini/config/hooks.json</code> so Antigravity commands, file writes/edits, and MCP tool calls can be approved or denied from your phone. If no phone is connected or the prompt times out, Antigravity falls back to its normal UI.</p>
+        <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="antigravity.phoneApprovals" aria-labelledby="antigravityAskOnPhoneLabel"><span></span></label> <span id="antigravityAskOnPhoneLabel">Ask on the phone for Antigravity</span></div>
+        <div class="field" style="max-width:440px;margin-bottom:8px"><label>Antigravity tool matcher regex</label><input type="text" data-bind="antigravity.approvalMatcher" placeholder="run_command|write_file|edit_file|call_mcp_tool" spellcheck="false"></div>
         <div class="field" style="max-width:260px;margin-top:12px"><label data-i18n="s.claude.timeout">Seconds to answer before the terminal takes over</label><input type="number" min="10" max="3600" data-bind="claude.timeoutSec" data-type="int"></div>
         <p class="hint" style="margin:4px 0 0" data-i18n="s.claude.timeoutReinstall">Each hook keeps the seconds it was installed with: after changing them, remove the hook and install it again.</p>
 
@@ -3903,7 +3929,7 @@ const RULE_PRESETS = [
 let activeRules = [];
 
 function renderRules() {
-  cfg.rules ??= []; cfg.calendars ??= []; cfg.feeds ??= []; cfg.cameras ??= { ffmpeg: '', sources: [] }; cfg.photos ??= { source: 'folder', folder: '', subfolders: true, immichUrl: '', immichKey: '', immichAlbum: '', immichAlbumName: '' }; cfg.console ??= { profiles: [] }; cfg.phones ??= []; cfg.homeAssistant ??= {}; cfg.mqtt ??= { enabled: false, port: 1883, transport: 'tcp', webSocketPath: '/mqtt', keepAliveSec: 60, cleanSession: true, subscriptions: [], actions: [] }; cfg.obs ??= { enabled: false, url: 'ws://127.0.0.1:4455' }; cfg.phoneMic ??= { enabled: false, source: 'mic-camcorder', endpoint: 'CABLE Input', latencyMs: 50, maxBufferMs: 150, gain: 1, serverPath: null, startMuted: false }; cfg.discord ??= { enabled: false }; cfg.steam ??= { enabled: false };
+  cfg.rules ??= []; cfg.calendars ??= []; cfg.feeds ??= []; cfg.cameras ??= { ffmpeg: '', sources: [] }; cfg.photos ??= { source: 'folder', folder: '', subfolders: true, immichUrl: '', immichKey: '', immichAlbum: '', immichAlbumName: '' }; cfg.console ??= { profiles: [] }; cfg.phones ??= []; cfg.homeAssistant ??= {}; cfg.mqtt ??= { enabled: false, port: 1883, transport: 'tcp', webSocketPath: '/mqtt', keepAliveSec: 60, cleanSession: true, subscriptions: [], actions: [] }; cfg.obs ??= { enabled: false, url: 'ws://127.0.0.1:4455' }; cfg.phoneMic ??= { enabled: false, source: 'mic-camcorder', endpoint: 'CABLE Input', latencyMs: 50, maxBufferMs: 150, gain: 1, serverPath: null, startMuted: false }; cfg.quickBar ??= { enabled: true, allowInput: true, allowCapture: true, allowApps: true, allowFiles: true, allowClipboardHistory: true, performanceMode: 'auto', captureFolder: '', transferFolder: '' }; cfg.discord ??= { enabled: false }; cfg.steam ??= { enabled: false };
   $('rulePresets').replaceChildren(...RULE_PRESETS.map(([label, make]) => h('button', { class: 'btn', onclick: () => {
     cfg.rules.push({ id: '', enabled: true, ...make() });
     renderRules(); changed();
@@ -5178,10 +5204,11 @@ async function loadInfo() {
     $('restartBtn').hidden = !lan.restartNeeded;
     renderUpdate(await (await fetch('/api/update')).json());
     renderWebhooks(lan);
-    const [claudeHook, codexHook, cursorHook, workbuddyHook, piHook] = await Promise.all([
+    const [claudeHook, codexHook, cursorHook, antigravityHook, workbuddyHook, piHook] = await Promise.all([
       fetch('/api/claude/hook').then((r) => r.json()),
       fetch('/api/codex/hook').then((r) => r.json()),
       fetch('/api/cursor/hook').then((r) => r.json()),
+      fetch('/api/antigravity/hook').then((r) => r.json()),
       fetch('/api/workbuddy/hook').then((r) => r.json()),
       fetch('/api/pi/hook').then((r) => r.json()),
     ]);
@@ -5190,7 +5217,7 @@ async function loadInfo() {
     renderClaudeHookTargets(claudeHook.paths || []);
     // with other accounts, "Installed in" names the files that have it, like Cursor's
     if ((claudeHook.paths || []).length > 1) claudeHook.path = claudeHook.paths.filter((p) => p.installed).map((p) => p.path).join(', ');
-    for (const [name, hk] of [['claude', claudeHook], ['codex', codexHook], ['cursor', cursorHook], ['workbuddy', workbuddyHook], ['pi', piHook]]) {
+    for (const [name, hk] of [['claude', claudeHook], ['codex', codexHook], ['cursor', cursorHook], ['antigravity', antigravityHook], ['workbuddy', workbuddyHook], ['pi', piHook]]) {
       $(`${name}HookState`).textContent = hk.installed ? t('s.claude.installedIn', { path: hk.path }) : t('s.claude.notInstalled');
       const btn = $(`${name}HookBtn`);
       btn.dataset.i18n = hk.installed ? 's.claude.removeHook' : 's.claude.installHook';
@@ -5223,6 +5250,8 @@ function fillDefaults() {
   cfg.klipper ??= { enabled: false, printers: [] };
   cfg.bambu ??= { enabled: false, printers: [] };
   cfg.stocks ??= [];
+  cfg.cursor = { sessions: false, watchWsl: false, phoneApprovals: true, ...cfg.cursor };
+  cfg.antigravity = { sessions: false, shareSessionTitles: false, phoneApprovals: true, approvalMatcher: 'run_command|write_file|edit_file|call_mcp_tool', ...cfg.antigravity };
   cfg.workBuddy = { sessions: false, phoneApprovals: false, onlyWhenAway: false, timeoutSec: 90, showProgress: false, shareSessionTitles: false, progressDetail: 'off', ...cfg.workBuddy };
   // Pi and Gentle Shell ask through the same hook; the switches are what tells the two prompts apart
   cfg.pi = { sessions: false, shareSessionTitles: false, phoneApprovals: false, ...cfg.pi };
@@ -5454,7 +5483,7 @@ $('restartBtn').onclick = async () => {
   };
   setTimeout(wait, 1500);
 };
-for (const name of ['codex', 'claude', 'cursor', 'workbuddy', 'pi']) $(`${name}HookBtn`).onclick = async () => {
+for (const name of ['codex', 'claude', 'cursor', 'antigravity', 'workbuddy', 'pi']) $(`${name}HookBtn`).onclick = async () => {
   // the agent installs with the saved settings (the seconds to answer, Cursor's "Also watch Cursor in WSL"): an
   // unsaved change would be silently left out
   if (JSON.stringify(cfg) !== saved) { toast(t('s.js.saveFirst'), true); return; }

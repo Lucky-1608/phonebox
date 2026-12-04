@@ -25,6 +25,8 @@ import './widgets/slack.js';
 import './widgets/klipper.js';
 import './widgets/github-stars.js';
 import './widgets/bambu.js';
+import './widgets/capture.js';
+import { initQuickBar, applyQuickBarConfig, updateQuickBarMedia, closeAnyQuickOverlay } from './quick-bar.js';
 
 // PhoneBox desk panel. Pages are grids of widgets, designed in the agent's settings page.
 // A phone is 12 × 6. A tablet keeps the 12 columns and adds rows, so the page holds more widgets.
@@ -1680,7 +1682,7 @@ export function renderApproval() {
   const source = a.source || 'AI agent';
   const sourceKind = /opencode/i.test(source) ? 'opencode' : /codex/i.test(source) ? 'codex' : /claude/i.test(source) ? 'claude' : 'agent';
   // the card wears the agent's own glyph: OpenCode's diamond (as on the sessions widget), Codex's circle, Claude's asterisk
-  $('apLogo').textContent = sourceKind === 'opencode' ? '◈' : sourceKind === 'codex' ? '◎' : sourceKind === 'claude' ? '✳' : '◆';
+  $('apLogo').textContent = sourceKind === 'opencode' ? '◈' : sourceKind === 'codex' ? '◎' : sourceKind === 'claude' ? '✳' : sourceKind === 'antigravity' ? '✦' : '◆';
   $('apLogo').className = `ap-logo ${sourceKind}`;
   $('apSource').textContent = source;
   $('apProject').textContent = a.project || a.session || '';
@@ -3180,6 +3182,7 @@ document.addEventListener('keydown', (e) => {
 });
 window.onAndroidBack = () => {
   if (!$('approval').hidden) return; // answer it (or let it time out); Back must not dismiss a permission prompt
+  if (closeAnyQuickOverlay()) return;
   const noteEdit = document.querySelector('.note-edit');
   if (noteEdit) { (noteEdit.close || noteEdit.remove).call(noteEdit); return; }
   if (closeSessionDetails()) return;
@@ -3583,6 +3586,7 @@ function applyTheme() {
 }
 
 export function applyDisplay() {
+  applyQuickBarConfig(cfg);
   const d = cfg.display || {};
   const langChanged = I18n ? I18n.setLang(d.language || 'auto') : false;
   LOCALE = I18n ? I18n.getLocale() : 'en-GB';
@@ -3770,6 +3774,7 @@ export function setOnline(on) {
 
 export function applyState(s, replayGen = null) {
   lastStateAt = Date.now();
+  try { updateQuickBarMedia(s); } catch (_) {}
   // compares the agent's wall clock across responses: if the PC's clock steps back (NTP), polled events are
   // ignored until it catches up — the stream still delivers them meanwhile
   // a late answer is at most a few seconds old (the request deadline), so a bigger step back is the clock itself
@@ -3927,6 +3932,7 @@ function beat() {
 // ---------------------------------------------------------------- start
 nightBeforeBuild();
 buildLayout();
+initQuickBar();
 applyDisplay();
 tick();
 loadWeather();

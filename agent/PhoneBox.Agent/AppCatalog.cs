@@ -45,13 +45,18 @@ public sealed partial class AppCatalog(ConfigStore config, ILogger<AppCatalog> l
         ? ["/Applications", "/System/Applications", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Applications")]
         : [];
 
-    public static bool Supported => OperatingSystem.IsMacOS() || OperatingSystem.IsLinux();
+    public static bool Supported => OperatingSystem.IsMacOS() || OperatingSystem.IsLinux() || OperatingSystem.IsWindows();
 
     /// <summary>Convert all icons in the background after a scan (off in tests, which scan fake bundles).</summary>
     internal bool WarmIcons { get; init; } = true;
 
-    /// <summary>Only while an All apps widget is on a page that is shown (like AllowKill): hiding the page turns opening off.</summary>
-    public bool OpenAllowed() => config.Get().Widgets(enabledPagesOnly: true).Any(w => w.Type == WidgetType);
+    /// <summary>Allowed when an All apps widget is on an enabled page OR QuickBar PC Apps is enabled.</summary>
+    public bool OpenAllowed()
+    {
+        var c = config.Get();
+        return (c.QuickBar.Enabled && c.QuickBar.AllowApps)
+            || c.Widgets(enabledPagesOnly: true).Any(w => w.Type == WidgetType);
+    }
 
     /// <summary>The installed apps by name. The first call scans; later calls return the last scan and rescan in the background.</summary>
     public IReadOnlyList<AppEntry> List()
@@ -84,6 +89,10 @@ public sealed partial class AppCatalog(ConfigStore config, ILogger<AppCatalog> l
                 var entry = new AppEntry(IdOf(l.Path), l.Name, l.Path);
                 if (found.TryAdd(entry.Id, entry)) icons[entry.Id] = l.Icon;
             }
+#if WINDOWS
+        if (OperatingSystem.IsWindows() && LinuxDirs is null && Roots.Count == 0)
+            ScanWindows(found);
+#endif
         foreach (var root in Roots)
             foreach (var app in Bundles(root))
             {
@@ -139,9 +148,13 @@ public sealed partial class AppCatalog(ConfigStore config, ILogger<AppCatalog> l
     /// <summary>Opens (or brings forward) an app from the last scan; returns an error message, or null when it worked.</summary>
     public string? Open(string id, CancellationToken ct = default)
     {
-        if (!Supported) return "Opening apps is supported on macOS and Linux only";
-        if (!OpenAllowed()) return "Add an All apps widget to a page to open apps from the phone";
+        if (!Supported) return "Opening apps is not supported on this platform";
+        if (!OpenAllowed()) return "Enable PC Apps in Quick Bar settings or add an All apps widget to open apps from the phone";
         if (Find(id) is not { } app) return "Unknown app";
+#if WINDOWS
+        if (OperatingSystem.IsWindows())
+            return OpenWindows(app);
+#endif
         if (OperatingSystem.IsLinux())
         {
             if (!File.Exists(app.Path)) return $"{app.Name} is no longer installed";
@@ -182,7 +195,13 @@ public sealed partial class AppCatalog(ConfigStore config, ILogger<AppCatalog> l
             {
                 Dictionary<string, string?> linuxIcons;
                 lock (_lock) linuxIcons = _linuxIcons;
-                var png = linuxIcons.TryGetValue(id, out var icon) && Converter == MakeIcon ? LinuxIcon(icon) : Converter(app);
+                byte[]? png;
+#if WINDOWS
+                if (OperatingSystem.IsWindows() && Converter == MakeIcon)
+                    png = WindowsIcon(app);
+                else
+#endif
+                png = linuxIcons.TryGetValue(id, out var icon) && Converter == MakeIcon ? LinuxIcon(icon) : Converter(app);
                 _icons[id] = new IconEntry(png, Environment.TickCount64);
                 return png;
             }

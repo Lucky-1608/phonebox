@@ -130,6 +130,15 @@ builder.Services.AddSingleton<HomeAssistant>();
 builder.Services.AddSingleton<AppConsole>();
 builder.Services.AddSingleton<Dictation>();
 builder.Services.AddSingleton<SpectrumAnalyzer>();
+builder.Services.AddSingleton<RemoteKeyboardFocus>();
+builder.Services.AddSingleton<SignatureService>();
+builder.Services.AddSingleton<ClipboardHistoryService>();
+builder.Services.AddSingleton<ScreenCaptureService>();
+builder.Services.AddSingleton<FileTransferService>();
+builder.Services.AddHostedService(sp => new LanDiscoveryService(
+    sp.GetRequiredService<ConfigStore>(),
+    Lan.Fingerprint(usbCert),
+    sp.GetRequiredService<ILogger<LanDiscoveryService>>()));
 AddMonitor<SystemMonitor>(builder.Services);
 AddMonitor<MediaMonitor>(builder.Services);
 AddMonitor<QuotaMonitor>(builder.Services);
@@ -1175,6 +1184,19 @@ app.MapGet("/api/cursor/hook", (ConfigStore cfg) => Results.Json(CursorHook.Stat
 app.MapPost("/api/cursor/hook", (ConfigStore cfg) => CursorHook.ConfigureAll(true, Port, cfg.Get().Claude.TimeoutSec, cfg.Get().Cursor.WatchWsl) is { } err ? Results.BadRequest(new { error = err }) : Results.Ok());
 app.MapDelete("/api/cursor/hook", (ConfigStore cfg) => CursorHook.ConfigureAll(false, Port, cfg.Get().Claude.TimeoutSec, cfg.Get().Cursor.WatchWsl) is { } err ? Results.BadRequest(new { error = err }) : Results.Ok());
 
+// Antigravity PreToolUse permission hook (~/.gemini/config/hooks.json)
+app.MapPost(AntigravityHook.Endpoint, async (HttpRequest req, ConfigStore cfg, ApprovalStore approvals, SessionMonitor sessions) =>
+{
+    JsonElement input;
+    try { input = (await JsonDocument.ParseAsync(req.Body, cancellationToken: req.HttpContext.RequestAborted)).RootElement.Clone(); }
+    catch { return Results.Ok(); }
+    var output = await AntigravityHook.HandleAsync(input, cfg, approvals, sessions, req.HttpContext.RequestAborted);
+    return output is null ? Results.Ok() : Results.Json(output);
+});
+app.MapGet("/api/antigravity/hook", () => Results.Json(new { installed = AntigravityHook.Installed(), path = AntigravityHook.HooksPath }));
+app.MapPost("/api/antigravity/hook", (ConfigStore cfg) => AntigravityHook.Configure(true, Port, cfg.Get().Claude.TimeoutSec, cfg.Get().Antigravity.ApprovalMatcher) is { } err ? Results.BadRequest(new { error = err }) : Results.Ok());
+app.MapDelete("/api/antigravity/hook", (ConfigStore cfg) => AntigravityHook.Configure(false, Port, cfg.Get().Claude.TimeoutSec, cfg.Get().Antigravity.ApprovalMatcher) is { } err ? Results.BadRequest(new { error = err }) : Results.Ok());
+
 // WorkBuddy answers the same Claude-protocol PermissionRequest hook; its settings file is ~/.workbuddy/settings.json
 // and the endpoint is its own one, so WorkBuddy's prompts follow WorkBuddy's switches, not Claude's.
 app.MapPost(WorkBuddyHook.Endpoint, async (HttpRequest req, ConfigStore cfg, ApprovalStore approvals, SessionMonitor sessions) =>
@@ -1412,6 +1434,100 @@ app.MapGet("/api/apps/icon", async (string id, AppCatalog apps, HttpResponse res
 });
 app.MapPost("/api/apps/open", (string id, AppCatalog apps, CancellationToken ct) =>
     apps.Open(id, ct) is { } error ? Results.BadRequest(new { error }) : Results.Ok(new { ok = true }));
+app.MapGet("/api/apps/running", (AppCatalog apps) => Results.Json(new
+{
+    supported = AppCatalog.Supported,
+    running = apps.RunningApps().Select(r => new { id = r.Id, pid = r.Pid, name = r.Name, title = r.Title }),
+}));
+app.MapPost("/api/apps/action", (string op, string id, int? pid, AppCatalog apps, CancellationToken ct) =>
+{
+    var error = op switch
+    {
+        "launch" or "open" => apps.Open(id, ct),
+        "focus" => apps.Focus(id, pid),
+        "close" => apps.Close(id, pid),
+        _ => "Unknown app action",
+    };
+    return error is { } err ? Results.BadRequest(new { error = err }) : Results.Ok(new { ok = true });
+});
+
+// Screen capture & MP4 screen recording (Quick Controls bar & Capture widget)
+app.MapGet("/api/capture/status", (ScreenCaptureService cap) => Results.Json(cap.Status()));
+app.MapPost("/api/capture/screenshot", async (ScreenCaptureService cap, CancellationToken ct) =>
+{
+    var (saved, error) = await cap.TakeScreenshotAsync(ct);
+    return error is not null ? Results.BadRequest(new { error }) : Results.Json(new { ok = true, saved });
+});
+app.MapPost("/api/capture/record/start", async (ScreenCaptureService cap, CancellationToken ct) =>
+{
+    var (status, error) = await cap.StartRecordingAsync(ct);
+    return error is not null ? Results.BadRequest(new { error, status }) : Results.Json(new { ok = true, status });
+});
+app.MapPost("/api/capture/record/stop", async (ScreenCaptureService cap, CancellationToken ct) =>
+{
+    var (saved, error) = await cap.StopRecordingAsync(ct);
+    return error is not null ? Results.BadRequest(new { error }) : Results.Json(new { ok = true, saved });
+});
+
+// Signature pad (1600x600 transparent PNG save & optional clipboard Ctrl+V insert)
+app.MapPost("/api/signature/save", async (HttpRequest req, SignatureService sig) =>
+{
+    var body = await req.ReadFromJsonAsync<SignatureRequest>();
+    var res = sig.SaveOrInsert(body, insert: false);
+    return res.Ok ? Results.Json(res) : Results.BadRequest(new { error = res.Error });
+});
+app.MapPost("/api/signature/insert", async (HttpRequest req, SignatureService sig) =>
+{
+    var body = await req.ReadFromJsonAsync<SignatureRequest>();
+    var res = sig.SaveOrInsert(body, insert: true);
+    return res.Ok ? Results.Json(res) : Results.BadRequest(new { error = res.Error });
+});
+
+// Windows Clipboard History (WinRT, on-demand, never persisted)
+app.MapGet("/api/clipboard/history", async (ClipboardHistoryService clip, HttpResponse res, CancellationToken ct) =>
+{
+    res.Headers.CacheControl = "no-store";
+    return Results.Json(await clip.ReadAsync(ct));
+});
+
+// Display HDR diagnostic (for Quick Controls brightness warning)
+app.MapGet("/api/controls/hdr", () =>
+{
+#if WINDOWS
+    return Results.Json(new { hdrActive = DisplayColor.IsHdrActive() });
+#else
+    return Results.Json(new { hdrActive = (bool?)null });
+#endif
+});
+
+// Phone-to-PC streamed file transfers
+app.MapGet("/api/transfers/info", (FileTransferService xfer) => Results.Json(xfer.Info()));
+app.MapPost("/api/transfers", async (HttpRequest req, FileTransferService xfer) =>
+{
+    var body = await req.ReadFromJsonAsync<TransferBeginRequest>();
+    if (body is null) return Results.BadRequest(new { error = "Missing transfer request" });
+    var (batch, err) = xfer.Begin(body);
+    return err is not null ? Results.BadRequest(new { error = err }) : Results.Json(new { ok = true, id = batch!.Id, files = batch.Files.Select(f => new { f.Id, f.Name, f.Status }) });
+});
+app.MapMethods("/api/transfers/{batchId}/{fileId}/content", ["PUT", "POST"], async (string batchId, string fileId, HttpRequest req, FileTransferService xfer, CancellationToken ct) =>
+{
+    var (bytes, sha, err) = await xfer.UploadAsync(batchId, fileId, req.Body, req.ContentLength, ct);
+    return err is not null ? Results.BadRequest(new { error = err }) : Results.Json(new { ok = true, bytes, sha256 = sha, status = "uploaded" });
+});
+app.MapPost("/api/transfers/{batchId}/{fileId}/complete", async (string batchId, string fileId, HttpRequest req, FileTransferService xfer) =>
+{
+    TransferCompleteRequest? body = null;
+    if (req.ContentLength is > 0) body = await req.ReadFromJsonAsync<TransferCompleteRequest>();
+    var (finalName, err) = xfer.Complete(batchId, fileId, body);
+    return err is not null ? Results.BadRequest(new { error = err }) : Results.Json(new { ok = true, finalName, status = "completed" });
+});
+app.MapPost("/api/transfers/{batchId}/cancel", (string batchId, FileTransferService xfer) =>
+    xfer.Cancel(batchId) ? Results.Json(new { ok = true }) : Results.NotFound(new { error = "Unknown batch" }));
+app.MapGet("/api/transfers/local", (FileTransferService xfer) => Results.Json(new
+{
+    destination = xfer.ResolveDestination(),
+    batches = xfer.LocalBatches(),
+}));
 
 // ?name=X ends every instance of X; ?pid=N ends one process together with its children.
 app.MapPost("/api/procs/kill", (string? name, int? pid, ProcessMonitor procs, ConfigStore cfg) =>
