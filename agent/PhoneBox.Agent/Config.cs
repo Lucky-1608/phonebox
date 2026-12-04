@@ -575,11 +575,7 @@ public sealed class AntigravityConfig
     public bool ShareSessionTitles { get; set; }
     /// <summary>Show Antigravity PreToolUse permission prompts on the phone with Allow / Deny (needs the Antigravity hook in ~/.gemini/config/hooks.json).</summary>
     public bool PhoneApprovals { get; set; } = true;
-    /// <summary>Tool matcher regex for the Antigravity PreToolUse hook (default: run_command|write_file|edit_file|call_mcp_tool).</summary>
-    public string ApprovalMatcher { get; set; } = AntigravityHook.DefaultMatcher;
-    /// <summary>Show Antigravity PreToolUse permission prompts on the phone with Allow / Deny (needs the Antigravity hook in ~/.gemini/config/hooks.json; off by default).</summary>
-    public bool PhoneApprovals { get; set; }
-    /// <summary>Tool matcher regex for the Antigravity PreToolUse hook (default: run_command|write_file|edit_file|call_mcp_tool).</summary>
+    /// <summary>Tool matcher regex for the Antigravity PreToolUse hook.</summary>
     public string ApprovalMatcher { get; set; } = AntigravityHook.DefaultMatcher;
 }
 

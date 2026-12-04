@@ -30,7 +30,7 @@ public sealed record CaptureStatus(
 /// Per-Monitor DPI-aware PNG screenshots and hardware-accelerated WinRT H.264 MP4 screen recording.
 /// Recordings run in-process and finalize cleanly on StopAsync() or agent shutdown.
 /// </summary>
-public sealed class ScreenCaptureService(ConfigStore config, StateSignal signal, ILogger<ScreenCaptureService> log) : IDisposable
+public sealed class ScreenCaptureService(ConfigStore config, ILogger<ScreenCaptureService> log) : IDisposable
 {
     private const int RecordFps = 15;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -82,7 +82,7 @@ public sealed class ScreenCaptureService(ConfigStore config, StateSignal signal,
 
             var saved = new CaptureSavedInfo("screenshot", path, Path.GetFileName(path), bounds.Width, bounds.Height);
             lock (_stateLock) _lastSaved = saved;
-            signal.Pulse();
+            StateSignal.Poke();
             log.LogInformation("Screenshot saved to {Name}", saved.Name);
             return (saved, null);
         }
@@ -139,7 +139,7 @@ public sealed class ScreenCaptureService(ConfigStore config, StateSignal signal,
             if (startErr is not null)
                 return (Status(), startErr);
 
-            signal.Pulse();
+            StateSignal.Poke();
             return (Status(), null);
         }
         catch (Exception ex)
@@ -168,7 +168,7 @@ public sealed class ScreenCaptureService(ConfigStore config, StateSignal signal,
         try
         {
             var saved = await active.WaitAsync(TimeSpan.FromSeconds(15), ct);
-            signal.Pulse();
+            StateSignal.Poke();
             return saved is not null ? (saved, null) : (null, "Recording stopped without saving");
         }
         catch (Exception ex)
@@ -284,7 +284,7 @@ public sealed class ScreenCaptureService(ConfigStore config, StateSignal signal,
                 _height = null;
                 _lastSaved = saved;
             }
-            signal.Pulse();
+            StateSignal.Poke();
             log.LogInformation("Screen recording saved to {Name} ({Ms} ms)", saved.Name, saved.DurationMs);
             return saved;
         }
