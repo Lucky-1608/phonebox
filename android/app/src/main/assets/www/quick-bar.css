@@ -472,7 +472,7 @@
   background: #090c14;
   color: var(--text, #eef2ff);
 }
-#quickInput[hidden] { display: none !important; }
+#quickInput [hidden], #quickInput[hidden] { display: none !important; }
 .qi-surface {
   position: relative;
   flex: 1;

@@ -118,7 +118,8 @@ function flushMotion() {
   const sy = Math.round(pendingScrollY);
   pendingScrollX -= sx;
   pendingScrollY -= sy;
-  if (sx || sy) sendFrame({ type: 'scroll', dx: sx, dy: sy });
+  if (sy) sendFrame({ type: 'scroll', delta: sy });
+  if (sx) sendFrame({ type: 'hscroll', delta: sx });
 }
 
 function scheduleFlush() {

@@ -381,11 +381,16 @@ async function uploadBrowserFiles(fileList) {
     });
     const udata = await up.json();
     if (!up.ok || !udata.ok) { status.textContent = udata.error || `Failed on ${f.name}`; return; }
-    await fetch(`${API}/transfers/${batchId}/${spec.id}/complete`, {
+    const complete = await fetch(`${API}/transfers/${batchId}/${spec.id}/complete`, {
       method: 'POST',
       headers: { ...PANEL_HEADERS, 'Content-Type': 'application/json' },
       body: JSON.stringify({ bytes: udata.bytes, sha256: udata.sha256 }),
     });
+    const result = await complete.json();
+    if (!complete.ok || !result.ok) {
+      status.textContent = result.error || `Could not finish sending ${f.name}`;
+      return;
+    }
   }
   status.textContent = `Sent ${fileList.length} file(s) to PC Downloads/PhoneBox`;
   toast(`Sent ${fileList.length} file(s) to PC`);
@@ -555,7 +560,12 @@ export function initQuickBar() {
     if (bridge && typeof bridge.pickFilesForTransfer === 'function') bridge.pickFilesForTransfer();
     else $('qcFilesInput').click();
   };
-  $('qcFilesInput').onchange = (e) => uploadBrowserFiles(e.target.files);
+  $('qcFilesInput').onchange = async (e) => {
+    const files = Array.from(e.target.files);
+    e.target.value = '';
+    try { await uploadBrowserFiles(files); }
+    catch (_) { $('qcFilesStatus').textContent = 'Transfer interrupted. Choose files to retry.'; }
+  }
 
   refreshCaptureStatus();
 }
