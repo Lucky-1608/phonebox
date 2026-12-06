@@ -1553,9 +1553,11 @@ app.MapPost("/api/transfers", async (HttpRequest req, FileTransferService xfer) 
     var (batch, err) = xfer.Begin(body);
     return err is not null ? Results.BadRequest(new { error = err }) : Results.Json(new { ok = true, id = batch!.Id, files = batch.Files.Select(f => new { f.Id, f.Name, f.Status }) });
 });
-app.MapMethods("/api/transfers/{batchId}/{fileId}/content", ["PUT", "POST"], async (string batchId, string fileId, HttpRequest req, FileTransferService xfer, CancellationToken ct) =>
+app.MapMethods("/api/transfers/{batchId}/{fileId}/content", ["PUT", "POST"], async (string batchId, string fileId, HttpContext ctx, FileTransferService xfer, CancellationToken ct) =>
 {
-    var (bytes, sha, err) = await xfer.UploadAsync(batchId, fileId, req.Body, req.ContentLength, ct);
+    var sizeFeature = ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
+    if (sizeFeature is { IsReadOnly: false }) sizeFeature.MaxRequestBodySize = FileTransferService.MaxFileBytes;
+    var (bytes, sha, err) = await xfer.UploadAsync(batchId, fileId, ctx.Request.Body, ctx.Request.ContentLength, ct);
     return err is not null ? Results.BadRequest(new { error = err }) : Results.Json(new { ok = true, bytes, sha256 = sha, status = "uploaded" });
 });
 app.MapPost("/api/transfers/{batchId}/{fileId}/complete", async (string batchId, string fileId, HttpRequest req, FileTransferService xfer) =>

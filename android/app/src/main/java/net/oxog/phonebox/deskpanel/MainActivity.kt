@@ -1519,18 +1519,31 @@ class MainActivity : Activity(), SensorEventListener {
                 val (fileId, name, uri) = item
                 evalTransferStatus("Uploading $name (${idx + 1}/${entries.size})…")
                 val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: continue
-                val upReply = link.request("PUT", "/api/transfers/$batchId/$fileId/content", bytes, "application/octet-stream", 120000)
+                val expectedSha = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(bytes).joinToString("") { "%02x".format(it) }
+                val upReply = link.request("POST", "/api/transfers/$batchId/$fileId/content", bytes, "application/octet-stream", 120000)
                 val upText = upReply.body.bufferedReader().use { it.readText() }
                 if (upReply.code !in 200..299) {
                     evalTransferStatus("Upload failed for $name: $upText")
                     return
                 }
                 val upObj = org.json.JSONObject(upText)
+                val sentBytes = upObj.optLong("bytes", -1L)
+                val serverSha = upObj.optString("sha256", "")
+                if (sentBytes != bytes.size.toLong() || !serverSha.equals(expectedSha, ignoreCase = true)) {
+                    evalTransferStatus("Integrity check failed for $name (sent $sentBytes / ${bytes.size} bytes)")
+                    return
+                }
                 val doneBody = org.json.JSONObject()
-                    .put("bytes", upObj.optLong("bytes", bytes.size.toLong()))
-                    .put("sha256", upObj.optString("sha256", ""))
+                    .put("bytes", bytes.size.toLong())
+                    .put("sha256", expectedSha)
                     .toString()
-                link.request("POST", "/api/transfers/$batchId/$fileId/complete", doneBody.toByteArray(Charsets.UTF_8), "application/json", 15000)
+                val doneReply = link.request("POST", "/api/transfers/$batchId/$fileId/complete", doneBody.toByteArray(Charsets.UTF_8), "application/json", 15000)
+                if (doneReply.code !in 200..299) {
+                    val err = doneReply.body.bufferedReader().use { it.readText() }
+                    evalTransferStatus("Could not save $name: $err")
+                    return
+                }
             }
             evalTransferStatus("Sent ${entries.size} file(s) to PC Downloads/PhoneBox")
         } catch (e: Exception) {

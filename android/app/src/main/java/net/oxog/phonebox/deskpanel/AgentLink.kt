@@ -603,18 +603,19 @@ class AgentLink(private val context: Context) {
     }
 
     private fun exchange(c: HttpURLConnection, method: String, readTimeout: Int, body: ByteArray?, contentType: String?): Reply {
-        // every POST acts on the computer (a container restart, a Home Assistant switch, a macro): none may run twice
-        val controlPost = method == "POST"
+        // every POST/PUT acts on the computer: none may run twice
+        val hasBodyMethod = method == "POST" || method == "PUT"
+        val controlPost = hasBodyMethod
         c.instanceFollowRedirects = false
         c.requestMethod = method
         c.setRequestProperty("X-PhoneBox-App", appVersion) // lets the agent offer updates
         c.setRequestProperty("X-PhoneBox-Device", deviceId)
         c.setRequestProperty("X-PhoneBox-Model", deviceModel)
         if (webViewInfo.isNotEmpty()) c.setRequestProperty("X-PhoneBox-WebView", webViewInfo)
-        // A workflow or service restart can take longer than a state poll.
-        c.readTimeout = if (controlPost) 30000 else readTimeout
+        // A workflow, service restart or file upload can take longer than a state poll.
+        c.readTimeout = if (controlPost) maxOf(30000, readTimeout) else readTimeout
         c.useCaches = false
-        if (method == "POST") {
+        if (hasBodyMethod) {
             c.doOutput = true
             if (contentType != null && body != null) c.setRequestProperty("Content-Type", contentType)
             c.setFixedLengthStreamingMode(body?.size ?: 0)
